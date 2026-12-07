@@ -1,7 +1,6 @@
 #![allow(unused_imports)]
 use std::io::prelude::*;
 use std::net::TcpListener;
-use std::net::TcpStream;
 
 fn main() {
     // You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -15,9 +14,17 @@ fn main() {
         match stream {
             Ok(mut stream) => {
                 println!("accepted new connection");
-                stream
-                    .write(b"+PONG\r\n")
-                    .expect("Failed to write to stream");
+                let mut buf = [0; 1024];
+                loop {
+                    let bytes_read = stream.read(&mut buf).expect("Failed to read stream");
+                    if bytes_read == 0 {
+                        // the client disconnected
+                        break;
+                    }
+                    stream
+                        .write_all(b"+PONG\r\n")
+                        .expect("Failed to write to stream");
+                }
             }
             Err(e) => {
                 println!("error: {}", e);
