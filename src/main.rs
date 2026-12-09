@@ -1,33 +1,32 @@
-#![allow(unused_imports)]
-use std::io::prelude::*;
-use std::net::TcpListener;
-use std::thread;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 
-fn main() {
-    let listener = TcpListener::bind("127.0.0.1:6379").unwrap();
+#[tokio::main]
+async fn main() {
+    let listener = TcpListener::bind("127.0.0.1:6379")
+        .await
+        .expect("Failed to establish TCP server");
 
-    for stream in listener.incoming() {
-        match stream {
-            Ok(mut stream) => {
-                thread::spawn(move || {
-                    println!("accepted new connection");
-                    let mut buf = [0; 1024];
-                    loop {
-                        let bytes_read = stream.read(&mut buf).expect("Failed to read stream");
-                        if bytes_read == 0 {
-                            // the client disconnected
-                            break;
-                        }
-                        stream
-                            .write_all(b"+PONG\r\n")
-                            .expect("Failed to write to stream");
-                    }
-                });
+    loop {
+        let (mut stream, _) = listener
+            .accept()
+            .await
+            .expect("Failed to accept a connection");
+
+        tokio::spawn(async move {
+            let mut buf = [0; 1024];
+            loop {
+                let bytes_read = stream.read(&mut buf).await.expect("Failed to read stream");
+                if bytes_read == 0 {
+                    // the client disconnected
+                    break;
+                }
+                stream
+                    .write_all(b"+PONG\r\n")
+                    .await
+                    .expect("Failed to write to stream");
             }
-            Err(e) => {
-                println!("error: {}", e);
-            }
-        }
+        });
     }
 }
 // after task 3 (multiple commands for every connection):
