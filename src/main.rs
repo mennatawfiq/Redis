@@ -63,7 +63,12 @@ fn handle_command(req: RedisValueRef) -> Vec<u8> {
                         .cloned()
                         .unwrap_or_else(|| RedisValueRef::NullBulkString);
                     match msg {
-                        RedisValueRef::String(msg) => msg.to_vec(), // convert bytes into buffer
+                        RedisValueRef::String(msg) => {
+                            let mut response = format!("${}\r\n", msg.len()).into_bytes();
+                            response.extend_from_slice(&msg);
+                            response.extend_from_slice(b"\r\n");
+                            response
+                        }
                         _ => return b"-1\r\n".to_vec(),
                     }
                 }
