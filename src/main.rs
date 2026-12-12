@@ -1,3 +1,6 @@
+mod parser;
+mod types;
+
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -29,10 +32,3 @@ async fn main() {
         });
     }
 }
-// after task 3 (multiple commands for every connection):
-// now the server handles multiple commands for each connection, and once the server reads 0 bytes the loop breaks and
-// the server drops the connection..
-// meanwhile the server is handling first client's commands, another client may try to establish a TCP connection with the
-// server, but the server is bus serving the commands of the first client. now the server works sequentially not concurrently.
-
-// task 4: Concurrency
