@@ -36,7 +36,7 @@ async fn handle_connection(stream: TcpStream) {
             Ok(value) => {
                 let response = handle_command(value);
                 write_half
-                    .write_all(response)
+                    .write_all(&response)
                     .await
                     .expect("Failed to write to stream");
             }
@@ -48,20 +48,28 @@ async fn handle_connection(stream: TcpStream) {
     }
 }
 
-fn handle_command<'a>(req: RedisValueRef) -> &'a [u8] {
-    b"+PONG\r\n"
-    // match req{
-    //   RedisValueRef::Array(item)=>{
-    //     let command = match &item[0]{
-    //       RedisValueRef::String(str)=>str.to_ascii_lowercase(),
-    //       _=> return b"+ERR invalid command\r\n";
-    //     };
-    //     match command.as_slice(){
-    //       b"ping"=>b"+PONG\r\n",
-    //       b"echo"=>item.get(1).cloned().unwrap_or_else(|| RedisValueRef::NullBulkString),
-    //       _=> RedisValueRef::Error(Bytes::from("ERR unknown command")),
-    //     }
-    //   },
-    //   _ => RedisValueRef::Error(Bytes::from("ERR expected array")),
-    // }
+fn handle_command(req: RedisValueRef) -> Vec<u8> {
+    match req {
+        RedisValueRef::Array(item) => {
+            let command = match &item[0] {
+                RedisValueRef::String(str) => str.to_ascii_lowercase(),
+                _ => return b"+ERR invalid command\r\n".to_vec(),
+            };
+            match command.as_slice() {
+                b"ping" => b"+PONG\r\n".to_vec(),
+                b"echo" => {
+                    let msg = item
+                        .get(1)
+                        .cloned()
+                        .unwrap_or_else(|| RedisValueRef::NullBulkString);
+                    match msg {
+                        RedisValueRef::String(msg) => msg.to_vec(), // convert bytes into buffer
+                        _ => return b"-1\r\n".to_vec(),
+                    }
+                }
+                _ => b"+ERR unknown command\r\n".to_vec(),
+            }
+        }
+        _ => b"+ERR expected array\r\n".to_vec(),
+    }
 }
