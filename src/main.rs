@@ -1,12 +1,11 @@
 mod parser;
 mod types;
 
-use bytes::Bytes;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use parser::RespParser;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
-use tokio_util::codec::{Decoder, Framed};
+use tokio_util::codec::{Decoder, FramedRead};
 use types::RedisValueRef;
 
 #[tokio::main]
@@ -27,7 +26,7 @@ async fn main() {
 
 async fn handle_connection(stream: TcpStream) {
     let (read_half, mut write_half) = stream.into_split();
-    let mut parser = RespParser::default().framed(read_half);
+    let mut parser = FramedRead::new(read_half, RespParser::default());
 
     println!("Start reading stream");
 
@@ -35,7 +34,7 @@ async fn handle_connection(stream: TcpStream) {
     while let Some(value) = parser.next().await {
         match value {
             Ok(value) => {
-                let response = handle_command(request);
+                let response = handle_command(value);
                 write_half
                     .write_all(response)
                     .await
@@ -49,7 +48,7 @@ async fn handle_connection(stream: TcpStream) {
     }
 }
 
-fn handle_command(req: RedisValueRef) -> Bytes {
+fn handle_command<'a>(req: RedisValueRef) -> &'a [u8] {
     b"+PONG\r\n"
     // match req{
     //   RedisValueRef::Array(item)=>{
