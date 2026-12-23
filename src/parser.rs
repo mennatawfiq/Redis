@@ -16,7 +16,7 @@ fn word(buf: &BytesMut, pos: usize) -> Option<(usize, BufSplit)> {
         if pos + end + 1 >= buf.len() {
             None
         } else {
-            // ch[pos]/r/n..
+            // ch[pos]\r\n..
             Some((pos + end + 2, BufSplit(pos, pos + end)))
         }
     })
@@ -92,7 +92,7 @@ fn parse(buf: &BytesMut, pos: usize) -> RedisResult {
 fn array(buf: &BytesMut, pos: usize) -> RedisResult {
     match int(buf, pos)? {
         None => Ok(None),
-        Some((pos, -1)) => Ok(Some((pos, RedisBufSplit::NullBulkString))),
+        Some((pos, -1)) => Ok(Some((pos, RedisBufSplit::NullArray))),
         Some((pos, num_elements)) if num_elements >= 0 => {
             let mut values = Vec::with_capacity(num_elements as usize);
             let mut curr_pos = pos;
@@ -107,7 +107,7 @@ fn array(buf: &BytesMut, pos: usize) -> RedisResult {
             }
             Ok(Some((curr_pos, RedisBufSplit::Array(values))))
         }
-        Some((_, bad_num_elements)) => Err(RESPError::BadArraySize((bad_num_elements))),
+        Some((_, bad_num_elements)) => Err(RESPError::BadArraySize(bad_num_elements)),
     }
 }
 

@@ -1,11 +1,12 @@
+mod encoder;
 mod parser;
 mod types;
 
-use futures_util::StreamExt;
+use encoder::RespEncoder;
+use futures_util::{SinkExt, StreamExt};
 use parser::RespParser;
-use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
-use tokio_util::codec::{Decoder, FramedRead};
+use tokio_util::codec::{FramedRead, FramedWrite};
 use types::RedisValueRef;
 
 #[tokio::main]
@@ -15,7 +16,7 @@ async fn main() {
         .expect("Failed to establish TCP server");
 
     loop {
-        let (mut stream, _) = listener
+        let (stream, _) = listener
             .accept()
             .await
             .expect("Failed to accept a connection");
@@ -25,8 +26,11 @@ async fn main() {
 }
 
 async fn handle_connection(stream: TcpStream) {
-    let (read_half, mut write_half) = stream.into_split();
+    let (read_half, write_half) = stream.into_split();
+
     let mut parser = FramedRead::new(read_half, RespParser::default());
+
+    let mut writer = FramedWrite::new(write_half, RespEncoder::default());
 
     println!("Start reading stream");
 
@@ -35,10 +39,7 @@ async fn handle_connection(stream: TcpStream) {
         match value {
             Ok(value) => {
                 let response = handle_command(value);
-                write_half
-                    .write_all(&response)
-                    .await
-                    .expect("Failed to write to stream");
+                let _ = writer.send(response).await;
             }
             Err(e) => {
                 eprintln!("Failed to parse frame: {:?}", e);
@@ -48,33 +49,28 @@ async fn handle_connection(stream: TcpStream) {
     }
 }
 
-fn handle_command(req: RedisValueRef) -> Vec<u8> {
+fn handle_command(req: RedisValueRef) -> RedisValueRef {
     match req {
         RedisValueRef::Array(item) => {
             let command = match &item[0] {
                 RedisValueRef::String(str) => str.to_ascii_lowercase(),
-                _ => return b"+ERR invalid command\r\n".to_vec(),
+                _ => return RedisValueRef::Error("+ERR invalid command".into()),
             };
             match command.as_slice() {
-                b"ping" => b"+PONG\r\n".to_vec(),
+                b"ping" => RedisValueRef::String("+PONG".into()),
                 b"echo" => {
                     let msg = item
                         .get(1)
                         .cloned()
                         .unwrap_or_else(|| RedisValueRef::NullBulkString);
                     match msg {
-                        RedisValueRef::String(msg) => {
-                            let mut response = format!("${}\r\n", msg.len()).into_bytes();
-                            response.extend_from_slice(&msg);
-                            response.extend_from_slice(b"\r\n");
-                            response
-                        }
-                        _ => return b"-1\r\n".to_vec(),
+                        RedisValueRef::String(msg) => RedisValueRef::String(msg),
+                        _ => return RedisValueRef::NullBulkString,
                     }
                 }
-                _ => b"+ERR unknown command\r\n".to_vec(),
+                _ => RedisValueRef::Error("+ERR unknown command".into()),
             }
         }
-        _ => b"+ERR expected array\r\n".to_vec(),
+        _ => RedisValueRef::Error("+ERR expected array".into()),
     }
 }
