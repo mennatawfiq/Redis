@@ -85,7 +85,7 @@ fn handle_command(req: RedisValueRef) -> RedisValueRef {
                         .unwrap_or_else(|| RedisValueRef::NullBulkString);
                     let mut storage = STORAGE.lock().unwrap();
                     storage.insert(key, value);
-                    RedisValueRef::String("+OK".into())
+                    RedisValueRef::String("OK".into())
                 }
                 b"get" => {
                     let key = item
