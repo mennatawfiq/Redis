@@ -42,7 +42,7 @@ impl RedisBufSplit {
 }
 
 // the type for values flowing through the system
-#[derive(PartialEq, Clone)]
+#[derive(Eq, Hash, PartialEq, Clone)]
 pub enum RedisValueRef {
     String(Bytes),
     Error(Bytes),

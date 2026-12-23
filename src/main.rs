@@ -2,12 +2,18 @@ mod encoder;
 mod parser;
 mod types;
 
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
 use encoder::RespEncoder;
 use futures_util::{SinkExt, StreamExt};
 use parser::RespParser;
 use tokio::net::{TcpListener, TcpStream};
 use tokio_util::codec::{FramedRead, FramedWrite};
 use types::RedisValueRef;
+
+static STORAGE: LazyLock<Mutex<HashMap<RedisValueRef, RedisValueRef>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[tokio::main]
 async fn main() {
@@ -66,6 +72,31 @@ fn handle_command(req: RedisValueRef) -> RedisValueRef {
                     match msg {
                         RedisValueRef::String(msg) => RedisValueRef::String(msg),
                         _ => return RedisValueRef::NullBulkString,
+                    }
+                }
+                b"set" => {
+                    let key = item
+                        .get(1)
+                        .cloned()
+                        .unwrap_or_else(|| RedisValueRef::NullBulkString);
+                    let value = item
+                        .get(2)
+                        .cloned()
+                        .unwrap_or_else(|| RedisValueRef::NullBulkString);
+                    let mut storage = STORAGE.lock().unwrap();
+                    storage.insert(key, value);
+                    RedisValueRef::String("+OK".into())
+                }
+                b"get" => {
+                    let key = item
+                        .get(1)
+                        .cloned()
+                        .unwrap_or_else(|| RedisValueRef::NullBulkString);
+                    let storage = STORAGE.lock().unwrap();
+                    let value = storage.get(&key);
+                    match value {
+                        Some(item) => item.to_owned(),
+                        None => RedisValueRef::NullBulkString,
                     }
                 }
                 _ => RedisValueRef::Error("+ERR unknown command".into()),
