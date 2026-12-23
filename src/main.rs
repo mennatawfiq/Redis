@@ -63,7 +63,7 @@ fn handle_command(req: RedisValueRef) -> RedisValueRef {
                 _ => return RedisValueRef::Error("+ERR invalid command".into()),
             };
             match command.as_slice() {
-                b"ping" => RedisValueRef::String("+PONG".into()),
+                b"ping" => RedisValueRef::SimpleString("PONG".into()),
                 b"echo" => {
                     let msg = item
                         .get(1)
