@@ -17,6 +17,11 @@ impl Encoder<RedisValueRef> for RespEncoder {
 
 fn write_resp_value(item: RedisValueRef, dst: &mut BytesMut) {
     match item {
+        RedisValueRef::SimpleString(s) => {
+            dst.extend_from_slice(b"+");
+            dst.extend_from_slice(&s);
+            dst.extend_from_slice(b"\r\n");
+        }
         RedisValueRef::String(s) => {
             dst.extend_from_slice(b"$");
             dst.extend_from_slice(s.len().to_string().as_bytes());

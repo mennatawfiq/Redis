@@ -45,6 +45,7 @@ impl RedisBufSplit {
 #[derive(Eq, Hash, PartialEq, Clone)]
 pub enum RedisValueRef {
     String(Bytes),
+    SimpleString(Bytes),
     Error(Bytes),
     Int(i64),
     Array(Vec<RedisValueRef>),
