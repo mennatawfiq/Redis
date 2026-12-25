@@ -192,7 +192,7 @@ fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
             if end.abs() > len as i64 {
                 end = 0;
             } else {
-                end = len as i64 - end.abs();
+                end = len as i64 - end.abs() + 1;
             }
         } else if end > len as i64 {
             end = len as i64;
