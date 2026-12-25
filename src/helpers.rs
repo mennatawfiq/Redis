@@ -173,12 +173,12 @@ fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
             RedisValueRef::String(i) => RedisValueRef::String(i.clone()),
             _ => return RedisValueRef::Error("ERR syntax error".into()),
         };
-        let mut end = string_into_int(end_value);
+        let mut end = string_into_int(end_value) + 1;
         if start >= len || start > end {
             return RedisValueRef::NullArray;
         }
         if end > len {
-            end = len - 1;
+            end = len;
         }
         let list = lists.get(&list_name).unwrap();
         let mut ret: Vec<RedisValueRef> = vec![];
