@@ -51,6 +51,7 @@ pub enum RedisValueRef {
     Array(Vec<RedisValueRef>),
     NullArray,
     NullBulkString,
+    EmptyArray,
     ErrorMsg(Vec<u8>),
 }
 

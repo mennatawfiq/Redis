@@ -52,6 +52,9 @@ fn write_resp_value(item: RedisValueRef, dst: &mut BytesMut) {
             dst.extend_from_slice(&e);
             dst.extend_from_slice(b"\r\n");
         }
+        RedisValueRef::EmptyArray => {
+            dst.extend_from_slice(b"*0\r\n");
+        }
         RedisValueRef::NullArray => {
             dst.extend_from_slice(b"*-1\r\n");
         }

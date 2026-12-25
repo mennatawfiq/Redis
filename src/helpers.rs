@@ -161,7 +161,7 @@ fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
     };
     let lists = LISTS.lock().unwrap();
     if !lists.contains_key(&list_name) {
-        return RedisValueRef::NullArray;
+        return RedisValueRef::EmptyArray;
     } else {
         let start_value = match &item[2] {
             RedisValueRef::String(i) => RedisValueRef::String(i.clone()),
@@ -176,7 +176,7 @@ fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
         let list = lists.get(&list_name).unwrap();
         let len = list.len();
         if start >= len || start > end {
-            return RedisValueRef::NullArray;
+            return RedisValueRef::EmptyArray;
         }
         if end > len {
             end = len;
