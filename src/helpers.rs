@@ -18,6 +18,9 @@ struct StoredValue {
 static STORAGE: LazyLock<Mutex<HashMap<RedisValueRef, StoredValue>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+static LISTS: LazyLock<Mutex<HashMap<RedisValueRef, Vec<RedisValueRef>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 pub async fn handle_connection(stream: TcpStream) {
     let (read_half, write_half) = stream.into_split();
 
@@ -108,6 +111,23 @@ fn handle_command(req: RedisValueRef) -> RedisValueRef {
                         }
                         None => return RedisValueRef::NullBulkString,
                     }
+                }
+                b"RPUSH" => {
+                    if item.len() != 3 {
+                        return RedisValueRef::Error("ERR syntax error".into());
+                    }
+                    let name = match &item[1] {
+                        RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
+                        _ => return RedisValueRef::Error("ERR syntax error".into()),
+                    };
+                    let value = match &item[2] {
+                        RedisValueRef::String(value) => RedisValueRef::String(value.clone()),
+                        _ => return RedisValueRef::Error("ERR syntax error".into()),
+                    };
+                    let mut lists = LISTS.lock().unwrap();
+                    let list = lists.entry(name).or_default();
+                    list.push(value);
+                    return RedisValueRef::Int(list.len() as i64);
                 }
                 _ => RedisValueRef::Error("ERR unknown command".into()),
             }
