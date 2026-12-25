@@ -53,89 +53,139 @@ fn handle_command(req: RedisValueRef) -> RedisValueRef {
                 _ => return RedisValueRef::Error("+ERR invalid command".into()),
             };
             match command.as_slice() {
-                b"PING" => RedisValueRef::SimpleString("PONG".into()),
-                b"ECHO" => {
-                    let msg = item
-                        .get(1)
-                        .cloned()
-                        .unwrap_or_else(|| RedisValueRef::NullBulkString);
-                    match msg {
-                        RedisValueRef::String(msg) => RedisValueRef::String(msg),
-                        _ => return RedisValueRef::NullBulkString,
-                    }
-                }
-                b"SET" => {
-                    if item.len() < 3 {
-                        return RedisValueRef::Error("ERR syntax error".into());
-                    }
-                    let key = match &item[1] {
-                        RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
-                        _ => return RedisValueRef::Error("ERR syntax error".into()),
-                    };
-                    let value = match &item[2] {
-                        RedisValueRef::String(value) => RedisValueRef::String(value.clone()),
-                        _ => return RedisValueRef::Error("ERR syntax error".into()),
-                    };
-                    let expiry = match parse_expiry(&item) {
-                        Ok(expiry) => expiry,
-                        Err(e) => return e,
-                    };
-                    let expires_at =
-                        expiry.and_then(|duration| Instant::now().checked_add(duration));
-                    if expiry.is_some() && expires_at.is_none() {
-                        return RedisValueRef::Error("ERR failed to set expiration".into());
-                    }
-                    let stored_value = StoredValue { value, expires_at };
-                    STORAGE.lock().unwrap().insert(key, stored_value);
-                    RedisValueRef::SimpleString("OK".into())
-                }
-                b"GET" => {
-                    if item.len() != 2 {
-                        return RedisValueRef::Error("ERR syntax error".into());
-                    }
-                    let key = match &item[1] {
-                        RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
-                        _ => return RedisValueRef::Error("ERR syntax error".into()),
-                    };
-                    let stored_value = STORAGE.lock().unwrap().get(&key).cloned();
-                    match stored_value {
-                        Some(stored_value) => {
-                            let expires_at = stored_value.expires_at;
-                            match expires_at {
-                                Some(expires_at) if Instant::now() > expires_at => {
-                                    STORAGE.lock().unwrap().remove(&key);
-                                    return RedisValueRef::NullBulkString;
-                                }
-                                _ => return stored_value.value,
-                            }
-                        }
-                        None => return RedisValueRef::NullBulkString,
-                    }
-                }
-                b"RPUSH" => {
-                    let len = item.len();
-                    if len < 3 {
-                        return RedisValueRef::Error("ERR syntax error".into());
-                    }
-                    let name = match &item[1] {
-                        RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
-                        _ => return RedisValueRef::Error("ERR syntax error".into()),
-                    };
-                    let mut lists = LISTS.lock().unwrap();
-                    let list = lists.entry(name).or_default();
-                    for i in 2..len {
-                        let value = match &item[i] {
-                            RedisValueRef::String(value) => RedisValueRef::String(value.clone()),
-                            _ => return RedisValueRef::Error("ERR syntax error".into()),
-                        };
-                        list.push(value);
-                    }
-                    return RedisValueRef::Int(list.len() as i64);
-                }
+                b"PING" => handle_ping(),
+                b"ECHO" => handle_echo(item),
+                b"SET" => handle_set(item),
+                b"GET" => handle_get(item),
+                b"RPUSH" => handle_rpush(item),
+                b"LRANGE" => handle_lrange(item),
                 _ => RedisValueRef::Error("ERR unknown command".into()),
             }
         }
         _ => RedisValueRef::Error("ERR expected array".into()),
+    }
+}
+
+fn handle_ping() -> RedisValueRef {
+    RedisValueRef::SimpleString("PONG".into())
+}
+
+fn handle_echo(item: Vec<RedisValueRef>) -> RedisValueRef {
+    let msg = item
+        .get(1)
+        .cloned()
+        .unwrap_or_else(|| RedisValueRef::NullBulkString);
+    match msg {
+        RedisValueRef::String(msg) => RedisValueRef::String(msg),
+        _ => return RedisValueRef::NullBulkString,
+    }
+}
+
+fn handle_set(item: Vec<RedisValueRef>) -> RedisValueRef {
+    if item.len() < 3 {
+        return RedisValueRef::Error("ERR syntax error".into());
+    }
+    let key = match &item[1] {
+        RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
+        _ => return RedisValueRef::Error("ERR syntax error".into()),
+    };
+    let value = match &item[2] {
+        RedisValueRef::String(value) => RedisValueRef::String(value.clone()),
+        _ => return RedisValueRef::Error("ERR syntax error".into()),
+    };
+    let expiry = match parse_expiry(&item) {
+        Ok(expiry) => expiry,
+        Err(e) => return e,
+    };
+    let expires_at = expiry.and_then(|duration| Instant::now().checked_add(duration));
+    if expiry.is_some() && expires_at.is_none() {
+        return RedisValueRef::Error("ERR failed to set expiration".into());
+    }
+    let stored_value = StoredValue { value, expires_at };
+    STORAGE.lock().unwrap().insert(key, stored_value);
+    RedisValueRef::SimpleString("OK".into())
+}
+
+fn handle_get(item: Vec<RedisValueRef>) -> RedisValueRef {
+    if item.len() != 2 {
+        return RedisValueRef::Error("ERR syntax error".into());
+    }
+    let key = match &item[1] {
+        RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
+        _ => return RedisValueRef::Error("ERR syntax error".into()),
+    };
+    let stored_value = STORAGE.lock().unwrap().get(&key).cloned();
+    match stored_value {
+        Some(stored_value) => {
+            let expires_at = stored_value.expires_at;
+            match expires_at {
+                Some(expires_at) if Instant::now() > expires_at => {
+                    STORAGE.lock().unwrap().remove(&key);
+                    return RedisValueRef::NullBulkString;
+                }
+                _ => return stored_value.value,
+            }
+        }
+        None => return RedisValueRef::NullBulkString,
+    }
+}
+
+fn handle_rpush(item: Vec<RedisValueRef>) -> RedisValueRef {
+    let len = item.len();
+    if len < 3 {
+        return RedisValueRef::Error("ERR syntax error".into());
+    }
+    let list_name = match &item[1] {
+        RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
+        _ => return RedisValueRef::Error("ERR syntax error".into()),
+    };
+    let mut lists = LISTS.lock().unwrap();
+    let list = lists.entry(list_name).or_default();
+    for i in 2..len {
+        let value = match &item[i] {
+            RedisValueRef::String(value) => RedisValueRef::String(value.clone()),
+            _ => return RedisValueRef::Error("ERR syntax error".into()),
+        };
+        list.push(value);
+    }
+    return RedisValueRef::Int(list.len() as i64);
+}
+
+fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
+    let len = item.len();
+    if len > 4 {
+        return RedisValueRef::Error("ERR syntax error".into());
+    }
+    let list_name = match &item[1] {
+        RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
+        _ => return RedisValueRef::Error("ERR syntax error".into()),
+    };
+    let lists = LISTS.lock().unwrap();
+    if !lists.contains_key(&list_name) {
+        return RedisValueRef::NullArray;
+    } else {
+        let start_value = match &item[2] {
+            RedisValueRef::String(i) => RedisValueRef::String(i.clone()),
+            _ => return RedisValueRef::Error("ERR syntax error".into()),
+        };
+        let start = string_into_int(start_value);
+        let end_value = match &item[3] {
+            RedisValueRef::String(i) => RedisValueRef::String(i.clone()),
+            _ => return RedisValueRef::Error("ERR syntax error".into()),
+        };
+        let mut end = string_into_int(end_value);
+        if start >= len || start > end {
+            return RedisValueRef::NullArray;
+        }
+        if end > len {
+            end = len - 1;
+        }
+        let list = lists.get(&list_name).unwrap();
+        let mut ret: Vec<RedisValueRef> = vec![];
+        for i in start..end {
+            ret.push(list[i].clone());
+        }
+        return RedisValueRef::Array(list.clone());
     }
 }
 
@@ -165,5 +215,16 @@ fn parse_expiry(args: &[RedisValueRef]) -> Result<Option<Duration>, RedisValueRe
             }
         }
         _ => return Err(RedisValueRef::Error("ERR syntax error".into())),
+    }
+}
+
+fn string_into_int(s: RedisValueRef) -> usize {
+    match s {
+        RedisValueRef::String(s) => {
+            let tmp = str::from_utf8(s.as_ref()).expect("Invalid utf8");
+            let i = tmp.parse().expect("Err parsing string into i64");
+            i
+        }
+        _ => return 0,
     }
 }
