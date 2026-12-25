@@ -152,8 +152,7 @@ fn handle_rpush(item: Vec<RedisValueRef>) -> RedisValueRef {
 }
 
 fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
-    let len = item.len();
-    if len > 4 {
+    if item.len() > 4 {
         return RedisValueRef::Error("ERR syntax error".into());
     }
     let list_name = match &item[1] {
@@ -174,13 +173,14 @@ fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
             _ => return RedisValueRef::Error("ERR syntax error".into()),
         };
         let mut end = string_into_int(end_value) + 1;
+        let list = lists.get(&list_name).unwrap();
+        let len = list.len();
         if start >= len || start > end {
             return RedisValueRef::NullArray;
         }
         if end > len {
             end = len;
         }
-        let list = lists.get(&list_name).unwrap();
         let mut ret: Vec<RedisValueRef> = vec![];
         for i in start..end {
             ret.push(list[i].clone());
