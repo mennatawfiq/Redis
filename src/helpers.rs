@@ -167,23 +167,44 @@ fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
             RedisValueRef::String(i) => RedisValueRef::String(i.clone()),
             _ => return RedisValueRef::Error("ERR syntax error".into()),
         };
-        let start = string_into_int(start_value);
+        let mut start = string_into_int(start_value);
         let end_value = match &item[3] {
             RedisValueRef::String(i) => RedisValueRef::String(i.clone()),
             _ => return RedisValueRef::Error("ERR syntax error".into()),
         };
-        let mut end = string_into_int(end_value) + 1;
+        let mut end = string_into_int(end_value);
         let list = lists.get(&list_name).unwrap();
         let len = list.len();
-        if start >= len || start > end {
+
+        if start < 0 {
+            if start.abs() > len as i64 {
+                start = 0;
+            } else {
+                start = len as i64 - start.abs();
+            }
+        } else {
+            if start >= len as i64 {
+                return RedisValueRef::EmptyArray;
+            }
+        }
+
+        if end < 0 {
+            if end.abs() > len as i64 {
+                end = 0;
+            } else {
+                end = len as i64 - end.abs();
+            }
+        } else if end > len as i64 {
+            end = len as i64;
+        }
+
+        if start > end {
             return RedisValueRef::EmptyArray;
         }
-        if end > len {
-            end = len;
-        }
+
         let mut ret: Vec<RedisValueRef> = vec![];
         for i in start..end {
-            ret.push(list[i].clone());
+            ret.push(list[i as usize].clone());
         }
         return RedisValueRef::Array(ret);
     }
@@ -218,7 +239,7 @@ fn parse_expiry(args: &[RedisValueRef]) -> Result<Option<Duration>, RedisValueRe
     }
 }
 
-fn string_into_int(s: RedisValueRef) -> usize {
+fn string_into_int(s: RedisValueRef) -> i64 {
     match s {
         RedisValueRef::String(s) => {
             let tmp = str::from_utf8(s.as_ref()).expect("Invalid utf8");
