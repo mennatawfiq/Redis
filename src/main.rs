@@ -121,12 +121,12 @@ fn handle_command(req: RedisValueRef) -> RedisValueRef {
                             match expires_at {
                                 Some(expires_at) if Instant::now() > expires_at => {
                                     STORAGE.lock().unwrap().remove(&key);
-                                    return RedisValueRef::SimpleString("nil".into());
+                                    return RedisValueRef::NullBulkString;
                                 }
                                 _ => return stored_value.value,
                             }
                         }
-                        None => return RedisValueRef::SimpleString("nil".into()),
+                        None => return RedisValueRef::NullBulkString,
                     }
                 }
                 _ => RedisValueRef::Error("ERR unknown command".into()),
