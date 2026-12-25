@@ -185,7 +185,7 @@ fn handle_lrange(item: Vec<RedisValueRef>) -> RedisValueRef {
         for i in start..end {
             ret.push(list[i].clone());
         }
-        return RedisValueRef::Array(list.clone());
+        return RedisValueRef::Array(ret);
     }
 }
 
