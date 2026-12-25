@@ -113,20 +113,23 @@ fn handle_command(req: RedisValueRef) -> RedisValueRef {
                     }
                 }
                 b"RPUSH" => {
-                    if item.len() != 3 {
+                    let len = item.len();
+                    if len < 3 {
                         return RedisValueRef::Error("ERR syntax error".into());
                     }
                     let name = match &item[1] {
                         RedisValueRef::String(key) => RedisValueRef::String(key.clone()),
                         _ => return RedisValueRef::Error("ERR syntax error".into()),
                     };
-                    let value = match &item[2] {
-                        RedisValueRef::String(value) => RedisValueRef::String(value.clone()),
-                        _ => return RedisValueRef::Error("ERR syntax error".into()),
-                    };
                     let mut lists = LISTS.lock().unwrap();
                     let list = lists.entry(name).or_default();
-                    list.push(value);
+                    for i in 2..len {
+                        let value = match &item[i] {
+                            RedisValueRef::String(value) => RedisValueRef::String(value.clone()),
+                            _ => return RedisValueRef::Error("ERR syntax error".into()),
+                        };
+                        list.push(value);
+                    }
                     return RedisValueRef::Int(list.len() as i64);
                 }
                 _ => RedisValueRef::Error("ERR unknown command".into()),
